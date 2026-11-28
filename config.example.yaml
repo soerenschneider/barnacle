@@ -1,0 +1,34 @@
+---
+# Copy to config.yaml and adjust. Commented out values are the defaults or optional.
+
+# Where finished downloads land. Required.
+loot_dir: /srv/downloads/complete
+
+# Where detected media is moved to.
+movies_base_dir: /srv/media/movies
+shows_base_dir: /srv/media/shows
+# music_base_dir: /srv/media/music
+# ebooks_base_dir: /srv/media/ebooks
+
+# Log what would happen instead of moving files.
+dry_run: true
+
+# Audit files record every move and can be browsed with "barnacle audit".
+# audit_dir: /var/lib/barnacle/audit
+# audit_file_enabled: true
+
+# Files are moved here instead of being deleted, and removed after the retention.
+# trash_dir: /srv/downloads/.trash
+# trash_retention_days: 90
+
+# External APIs help telling movies and shows apart.
+# omdb_api_key: ""
+# tvdb_api_key: ""
+# tvdb_api_token_file: /var/lib/barnacle/tvdb-token
+# cache_results: true
+
+# Prometheus text format, e.g. for the node_exporter textfile collector. Empty disables it.
+# metrics_file: /var/lib/node_exporter/barnacle.prom
+
+# keep, trash or delete
+# adult_content: keep

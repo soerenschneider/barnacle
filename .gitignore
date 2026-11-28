@@ -1,0 +1,9 @@
+/tests
+/builds
+/barnacle
+/coverage.*
+/config.yaml
+/plan.json
+/audit_*.json
+.idea/
+*.iml

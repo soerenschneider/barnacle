@@ -1,0 +1,19 @@
+{
+  "version": "1.0.0",
+  "timestamp": "2026-02-14T22:12:31.524263+01:00",
+  "directories_created": [
+    "tests/movies/big buck bunny"
+  ],
+  "files_moved": [
+    {
+      "from": "/Users/sschneider/Private/git/github/untitled/tests/loot/bbb/bbb_sunflower_1080p_60fps_normal.mp4",
+      "to": "tests/movies/bbb sunflower/bbb_sunflower_1080p_60fps_normal.mp4"
+    },
+    {
+      "from": "/Users/sschneider/Private/git/github/untitled/tests/loot/bbc/big_buck_bunny_720p_h264.mov",
+      "to": "tests/movies/big buck bunny/big_buck_bunny_720p_h264.mov"
+    }
+  ],
+  "files_deleted": [],
+  "errors": []
+}

@@ -1,0 +1,192 @@
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+
+output:
+  sort-order:
+    - linter
+    - file
+
+linters:
+  # Start from every linter and opt out explicitly.
+  default: all
+  disable:
+    - depguard # needs a per-project allow/deny list
+    - exhaustruct # requires every struct field set; too noisy for stdlib types
+    - exhaustruct_v5 # same as exhaustruct
+    - gomodguard # deprecated, replaced by gomodguard_v2
+    - forbidigo # this is a CLI, fmt.Print* is legitimate
+    - nlreturn # stylistic, overlaps with wsl
+    - noinlineerr # forbids idiomatic `if err := f(); err != nil`
+    - varnamelen # flags idiomatic short names (i, k, v, tt)
+    - wsl # deprecated, replaced by wsl_v5
+    - wsl_v5 # whitespace style is subjective
+    # Turned off for this codebase, which predates the config:
+    - tagliatelle # renaming JSON/YAML keys would break existing configs, plans and audit files
+    - paralleltest # tests share temp dirs and global state
+    - testpackage # tests exercise unexported functions
+    - gochecknoglobals # package-level defaults and regexes are idiomatic here
+    - wrapcheck # errors are wrapped where context helps, not at every boundary
+    - err113 # dynamic errors are fine for a CLI that only logs them
+
+  settings:
+    cyclop:
+      max-complexity: 15
+      package-average: 10
+    errcheck:
+      check-type-assertions: true
+      check-blank: false # an explicit `_ =` is a reviewed decision
+    errorlint:
+      errorf: true
+      asserts: true
+      comparison: true
+    exhaustive:
+      default-signifies-exhaustive: true
+    funlen:
+      lines: 80
+      statements: 50
+      ignore-comments: true
+    gocognit:
+      min-complexity: 20
+    goconst:
+      min-len: 3
+      min-occurrences: 3
+    gocritic:
+      enable-all: true
+      disabled-checks:
+        - hugeParam # premature optimisation
+        - sloppyReassign # conflicts with govet strict shadow
+        - unnamedResult
+        - whyNoLint # covered by nolintlint
+    godot:
+      scope: declarations
+      capital: true
+    gosec:
+      excludes:
+        - G104 # unhandled errors: covered by errcheck
+      config:
+        global:
+          audit: true
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment # memory layout micro-optimisation
+      settings:
+        shadow:
+          strict: true
+    ireturn:
+      allow: # defaults plus type parameters, which are not interfaces
+        - anon
+        - error
+        - empty
+        - stdlib
+        - generic
+    lll:
+      line-length: 120
+    misspell:
+      locale: US
+    mnd:
+      ignored-functions:
+        - os.Chmod
+        - os.Mkdir.*
+        - os.OpenFile
+        - os.WriteFile
+        - time.Duration
+    nakedret:
+      max-func-lines: 0
+    nestif:
+      min-complexity: 4
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+      allow-unused: false
+    revive:
+      enable-all-rules: true
+      rules:
+        - name: add-constant
+          disabled: true # covered by mnd/goconst
+        - name: cognitive-complexity
+          disabled: true # covered by gocognit
+        - name: cyclomatic
+          disabled: true # covered by cyclop
+        - name: function-length
+          disabled: true # covered by funlen
+        - name: line-length-limit
+          disabled: true # covered by lll
+        - name: max-public-structs
+          disabled: true
+        - name: unused-receiver
+          disabled: true
+        - name: package-comments
+          disabled: true # internal packages of a single binary
+        - name: confusing-results
+          disabled: true # conflicts with nonamedreturns
+        - name: exported
+          disabled: true # internal packages; doc comments where they help, not on every symbol
+        - name: var-naming
+          disabled: true # same as staticcheck ST1003
+        - name: unhandled-error
+          arguments: # same defaults as errcheck
+            - fmt.Print.*
+            - fmt.Fprint.*
+    staticcheck:
+      checks:
+        - all
+        - -ST1003 # initialisms (Api vs API); renaming is churn without benefit
+    testifylint:
+      enable-all: true
+    usestdlibvars:
+      http-method: true
+      http-status-code: true
+      time-weekday: true
+      time-month: true
+      time-layout: true
+      crypto-hash: true
+
+  exclusions:
+    generated: strict
+    warn-unused: true
+    presets: []
+    rules:
+      # Tests are allowed to be long, repetitive and use magic values.
+      - path: _test\.go
+        linters:
+          - funlen
+          - goconst
+          - mnd
+          - dupl
+          - maintidx
+          - gocognit
+          - cyclop
+          - gocyclo
+          - lll
+          - err113
+      # cobra registers commands and flags in init().
+      - path: ^cmd/
+        linters:
+          - gochecknoinits
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  new: false
+
+formatters:
+  enable:
+    - gci
+    - gofumpt
+    - goimports
+  settings:
+    gci:
+      sections:
+        - standard
+        - default
+        - localmodule
+    gofumpt:
+      extra:
+        group-params: true
+        clothe-returns: true
+  exclusions:
+    generated: strict
