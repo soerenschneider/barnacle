@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/rs/zerolog/log"
@@ -46,23 +47,25 @@ func resolveDestination(src, dest string) (string, string, error) {
 		return "", "", fmt.Errorf("failed to stat destination: %w", err)
 	}
 
-	// Destination doesn't exist - could be a new file path or directory to create
-	// Check if it looks like a directory (ends with separator or has no extension)
-	if dest[len(dest)-1] == os.PathSeparator || filepath.Ext(dest) == "" {
-		// Treat as directory - create it and append filename
-		//nolint:gosec // G301: library dirs must stay readable by media servers (Plex/Jellyfin)
+	// Destination doesn't exist.
+	// Only treat it as a directory if it explicitly ends with a separator.
+	if strings.HasSuffix(dest, string(os.PathSeparator)) {
+		//nolint:gosec // needs to be acessible by others
 		if mkdirErr := os.MkdirAll(dest, 0o755); mkdirErr != nil {
 			return "", "", fmt.Errorf("failed to create destination directory: %w", mkdirErr)
 		}
+
 		return filepath.Join(dest, filepath.Base(src)), dest, nil
 	}
 
-	// Treat as new file path - ensure parent directory exists
+	// Treat as a file path.
 	parentDir := filepath.Dir(dest)
-	//nolint:gosec // G301: library dirs must stay readable by media servers (Plex/Jellyfin)
+
+	//nolint:gosec // needs to be acessible by others
 	if mkdirErr := os.MkdirAll(parentDir, 0o755); mkdirErr != nil {
 		return "", "", fmt.Errorf("failed to create parent directory: %w", mkdirErr)
 	}
+
 	return dest, parentDir, nil
 }
 
