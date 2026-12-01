@@ -4,9 +4,11 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,8 +16,11 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Number of matches of the audit file regex: the full match and the timestamp.
-const auditFileRegexMatches = 2
+const (
+	// Number of matches of the audit file regex: the full match and the timestamp.
+	auditFileRegexMatches = 2
+	maxPort               = 65535
+)
 
 var (
 	AuditLogFormat  = "20060102_150405"
@@ -24,6 +29,7 @@ var (
 	DefaultTrashRetentionDays = 90
 	DefaultMetricsFile        = "/var/lib/node_exporter/barnacle.prom"
 	defaultLockFileName       = ".barnacle.lock"
+	DefaultServeListen        = "127.0.0.1:8080"
 
 	AdultContentKeep   = "keep"
 	AdultContentTrash  = "trash"
@@ -72,6 +78,33 @@ type Config struct {
 
 	Debug                bool `yaml:"debug"`
 	KeepVideoScreenshots bool `yaml:"keep_video_screenshots"`
+
+	// Serve configures the web UI of "barnacle serve".
+	Serve ServeConfig `yaml:"serve"`
+}
+
+// ServeConfig configures the web UI. Command line flags take precedence over these values.
+type ServeConfig struct {
+	// Listen is the address the web UI listens on.
+	Listen string `yaml:"listen"`
+	// BasePath is the path prefix to serve the UI under behind a reverse proxy, e.g. /barnacle.
+	BasePath string `yaml:"base_path"`
+	// AllowedHosts are the public host names of the UI behind a reverse proxy, as "host" or "host:port".
+	AllowedHosts []string `yaml:"allowed_hosts"`
+	// ReadOnly only allows browsing the audit log, no corrections.
+	ReadOnly bool `yaml:"read_only"`
+}
+
+// ValidateListen returns an error if Listen is not a valid "host:port" address.
+func (s ServeConfig) ValidateListen() error {
+	_, port, err := net.SplitHostPort(s.Listen)
+	if err != nil {
+		return fmt.Errorf("invalid serve listen address %q: %w", s.Listen, err)
+	}
+	if p, convErr := strconv.Atoi(port); convErr != nil || p < 0 || p > maxPort {
+		return fmt.Errorf("invalid port in serve listen address %q", s.Listen)
+	}
+	return nil
 }
 
 func LoadConfig(path string) (*Config, error) {
@@ -221,6 +254,7 @@ func (c *Config) UnmarshalYAML(node *yaml.Node) error {
 		TrashRetentionDays: DefaultTrashRetentionDays,
 		AdultContent:       AdultContentKeep,
 		MetricsFile:        DefaultMetricsFile,
+		Serve:              ServeConfig{Listen: DefaultServeListen},
 	}
 
 	// Unmarshal the yaml data into the temporary struct

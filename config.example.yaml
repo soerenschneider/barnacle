@@ -2,11 +2,11 @@
 # Copy to config.yaml and adjust. Commented out values are the defaults or optional.
 
 # Where finished downloads land. Required.
-loot_dir: /srv/downloads/complete
+loot_dir: /tmp/loot
 
 # Where detected media is moved to.
-movies_base_dir: /srv/media/movies
-shows_base_dir: /srv/media/shows
+movies_base_dir: ./contrib/testcases/library/movies
+shows_base_dir: ./contrib/testcases/library/shows
 # music_base_dir: /srv/media/music
 # ebooks_base_dir: /srv/media/ebooks
 
@@ -14,7 +14,7 @@ shows_base_dir: /srv/media/shows
 dry_run: true
 
 # Audit files record every move and can be browsed with "barnacle audit".
-# audit_dir: /var/lib/barnacle/audit
+audit_dir: /tmp/audit
 # audit_file_enabled: true
 
 # Files are moved here instead of being deleted, and removed after the retention.
@@ -32,3 +32,13 @@ dry_run: true
 
 # keep, trash or delete
 # adult_content: keep
+
+# Web UI of "barnacle serve". Command line flags take precedence.
+# serve:
+#   listen: 127.0.0.1:8080
+#   # Path prefix behind a reverse proxy.
+#   base_path: /barnacle
+#   # Public host names of the UI behind a reverse proxy, add the port if it is not 80/443.
+#   allowed_hosts: [media.example.com]
+#   # Only browse the audit log, no corrections. Implied by dry_run.
+#   read_only: false

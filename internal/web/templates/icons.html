@@ -1,0 +1,17 @@
+{{define "logo"}}<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path class="logo-shell" d="M5 27 10.5 9.5C13.8 7.2 18.2 7.2 21.5 9.5L27 27Z"/><path class="logo-plates" d="M10.5 9.5 13 27M21.5 9.5 19 27"/><ellipse class="logo-hole" cx="16" cy="9.6" rx="4.2" ry="1.7"/></svg>{{end}}
+
+{{define "icon"}}<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{{- if eq . "moved"}}<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>
+{{- else if eq . "trashed"}}<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+{{- else if eq . "deleted"}}<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>
+{{- else if eq . "dir"}}<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M12 10v6"/><path d="M9 13h6"/>
+{{- else if eq . "error"}}<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>
+{{- else if eq . "search"}}<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+{{- else if eq . "fix"}}<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+{{- else if eq . "undo"}}<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>
+{{- else if eq . "check"}}<path d="M20 6 9 17l-5-5"/>
+{{- else if eq . "chevron"}}<path d="m6 9 6 6 6-6"/>
+{{- else if eq . "movie"}}<rect x="2" y="2" width="20" height="20" rx="2.18"/><path d="M7 2v20M17 2v20M2 12h20M2 7h5M2 17h5M17 17h5M17 7h5"/>
+{{- else if eq . "show"}}<rect x="2" y="7" width="20" height="15" rx="2"/><path d="m17 2-5 5-5-5"/>
+{{- else if eq . "inbox"}}<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>
+{{- end}}</svg>{{end}}

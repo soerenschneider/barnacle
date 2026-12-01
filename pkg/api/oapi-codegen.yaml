@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/oapi-codegen/oapi-codegen/HEAD/configuration-schema.json
+package: api
+output: api.gen.go
+generate:
+  client: true
+  models: true
+output-options:
+  # the spec is YAML, a client would need a YAML library just to fetch it
+  exclude-operation-ids: [getOpenAPI]
+compatibility:
+  # e.g. MediaTypeMovie rather than Movie, the package is public
+  always-prefix-enum-values: true

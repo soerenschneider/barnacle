@@ -1,0 +1,55 @@
+{{define "ops"}}
+{{if .Run.Err}}{{template "alert" .Run.Err.Error}}{{else}}{{template "ops-list" .Ops}}{{end}}
+{{end}}
+
+{{define "ops-list"}}
+<div class="ops">
+  {{range .}}{{if eq .Kind "error"}}{{template "op" .}}{{end}}{{end}}
+  {{range .}}{{if or (eq .Kind "moved") (eq .Kind "trashed") (eq .Kind "deleted")}}{{template "op" .}}{{end}}{{end}}
+  {{$dirs := 0}}{{range .}}{{if eq .Kind "dir"}}{{$dirs = 1}}{{end}}{{end}}
+  {{if $dirs}}
+  <details class="dirs">
+    <summary>{{template "icon" "dir"}}Created folders</summary>
+    <ul>{{range .}}{{if eq .Kind "dir"}}<li>{{template "path" short .To}}</li>{{end}}{{end}}</ul>
+  </details>
+  {{end}}
+  {{if not .}}<p class="muted pad">This run recorded no operations.</p>{{end}}
+</div>
+{{end}}
+
+{{define "op"}}
+<div class="op op-{{.Kind}}" id="{{.DOMID}}"{{if .OOB}} hx-swap-oob="true"{{end}}>
+  <div class="op-icon" title="{{.Kind}}">{{template "icon" .Kind}}</div>
+  <div class="op-main">
+    {{if eq .Kind "error"}}
+      <div class="op-text">{{.Text}}</div>
+    {{else}}
+      <div class="op-name" title="{{.Name}}">{{.Name}}</div>
+      <div class="op-path">
+        {{if .From}}{{template "path" short (dir .From)}}{{end}}
+        {{if and .From .To}}<span class="arrow" aria-label="to">→</span>{{template "path" short (dir .To)}}{{end}}
+      </div>
+      {{if eq .Status "relocated"}}
+        <div class="op-status status-relocated"><span class="dot"></span>Moved since, now in {{template "path" short (dir .Now)}}</div>
+      {{else if eq .Status "missing"}}
+        <div class="op-status status-missing"><span class="dot"></span>No longer exists</div>
+      {{end}}
+    {{end}}
+  </div>
+  {{if or .CanFix .CanRestore}}
+  <div class="op-actions">
+    {{if .CanFix}}
+      <button class="btn btn-primary btn-sm btn-fix" hx-get="{{prefix}}{{.URL}}/fix" hx-target="#{{.DOMID}} .op-panel">{{template "icon" "fix"}}<span>Fix</span></button>
+    {{end}}
+    {{if .CanRestore}}
+      <button class="btn btn-sm btn-restore" hx-post="{{prefix}}{{.URL}}/restore" hx-target="#{{.DOMID}}" hx-swap="outerHTML"
+              hx-confirm="Return “{{.Name}}” to the loot dir? The next run sorts it again." title="Return to the loot dir">{{template "icon" "undo"}}<span>Return to loot</span></button>
+    {{end}}
+  </div>
+  {{end}}
+  <div class="op-msg" aria-live="polite"></div>
+  <div class="op-panel"></div>
+</div>
+{{end}}
+
+{{define "path"}}<span class="path" title="{{.Full}}">{{if .Label}}<span class="alias">{{.Label}}</span>{{if .Rest}}<span class="sep">/</span>{{end}}{{end}}<span class="rest">{{.Rest}}</span></span>{{end}}

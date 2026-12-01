@@ -1,0 +1,58 @@
+{{define "fix-form"}}
+<form class="fix" hx-post="{{prefix}}{{.Op.URL}}/fix" hx-target="#{{.Op.DOMID}}" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" hx-disinherit="*">
+  <div class="fix-head">
+    <strong>What is this file?</strong>
+    <span class="muted">The destination follows the same naming rules as a run.</span>
+  </div>
+
+  <div class="seg" role="radiogroup" aria-label="Media type">
+    <label><input type="radio" name="type" value="movie"{{if eq .Type "movie"}} checked{{end}}{{if not .HasMovies}} disabled{{end}}><span>{{template "icon" "movie"}}Movie</span></label>
+    <label><input type="radio" name="type" value="show"{{if eq .Type "show"}} checked{{end}}{{if not .HasShows}} disabled{{end}}><span>{{template "icon" "show"}}Show</span></label>
+  </div>
+
+  <div class="fields">
+    <label class="field field-title"><span>Title</span>
+      <input name="title" value="{{.Title}}" required list="lib-{{.Op.DOMID}}" autocomplete="off" autofocus>
+    </label>
+    <label class="field field-year"><span>Year</span>
+      <input name="year" value="{{.Year}}" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="optional">
+    </label>
+    <label class="field field-season show-only"><span>Season</span>
+      <input name="season" value="{{.Season}}" type="number" min="1" max="999">
+    </label>
+    <label class="field field-file"><span>File name</span>
+      <input name="filename" value="{{.FileName}}" required spellcheck="false" autocomplete="off">
+    </label>
+  </div>
+  <datalist id="lib-{{.Op.DOMID}}">{{range .Library}}<option value="{{.}}"></option>{{end}}</datalist>
+
+  <div class="preview" hx-post="{{prefix}}{{.Op.URL}}/preview" hx-trigger="load, input from:closest form delay:300ms, change from:closest form"
+       hx-target="this" hx-swap="innerHTML" hx-sync="this:replace">
+    <div class="skeleton"><span></span></div>
+  </div>
+
+  <div class="fix-actions">
+    <button type="button" class="btn btn-ghost btn-cancel" hx-get="{{prefix}}{{.Op.URL}}" hx-target="#{{.Op.DOMID}}" hx-swap="outerHTML">Cancel</button>
+    <button type="submit" class="btn btn-primary">{{template "icon" "check"}}<span>Move file</span></button>
+  </div>
+</form>
+{{end}}
+
+{{define "preview"}}
+{{if .Error}}
+  <div class="preview-error">{{template "icon" "error"}}<span>{{.Error}}</span></div>
+{{else}}{{with .Plan}}
+  <div class="preview-dest">
+    <span class="preview-label">Moves to</span>
+    {{template "path" short .Main.To}}
+  </div>
+  <div class="preview-meta">
+    {{if .Existing}}<span class="badge badge-ok">{{template "icon" "check"}}Existing folder “{{base .Folder}}”</span>
+    {{else}}<span class="badge badge-new">{{template "icon" "dir"}}New folder “{{base .Folder}}”</span>{{end}}
+    {{with .Companions}}<span class="badge">+ {{len .}} related {{plural (len .) "file" "files"}}</span>{{end}}
+  </div>
+  {{with .Companions}}
+  <ul class="companions">{{range .}}<li><span class="muted">{{base .From}}</span> <span class="arrow">→</span> {{base .To}}</li>{{end}}</ul>
+  {{end}}
+{{end}}{{end}}
+{{end}}
