@@ -116,8 +116,8 @@ func LoadConfig(path string) (*Config, error) {
 
 	var cfg Config
 	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true) // a misspelt key is an error, not a silent default
-	if err := dec.Decode(&cfg); err != nil {
+	dec.KnownFields(true) // a `misspelled` key is an error, not a silent default
+	if err = dec.Decode(&cfg); err != nil {
 		return nil, fmt.Errorf("parse config %s: %w", path, err)
 	}
 
