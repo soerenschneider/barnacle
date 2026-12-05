@@ -29,7 +29,7 @@ type Audit interface {
 	AddFilesTrashed(move audit.FileMove)
 	AddError(err error)
 	IsEmpty() bool
-	WriteToFile(fileName string) error
+	Write(dir string) (string, error)
 	IsAuditIdentical(lastAuditFile string) bool
 }
 
@@ -176,13 +176,20 @@ func (a *App) Plan(ctx context.Context) (*model.Snapshots, error) {
 }
 
 func (a *App) ComputeDestination(fileInfo *model.FileInfo) (string, error) {
+	return ComputeDestination(a.config, fileInfo)
+}
+
+// ComputeDestination returns where a file of the given media type and metadata belongs in the library, reusing an
+// existing library directory if it matches closely enough. It does not need an App, so other subcommands can use the
+// same naming rules as a run.
+func ComputeDestination(cfg *config.Config, fileInfo *model.FileInfo) (string, error) {
 	switch fileInfo.GuessedMediaType {
 	case model.MediaTypeShows:
-		return computeShowDestination(a.config.TVShowsBaseDir, fileInfo)
+		return computeShowDestination(cfg.TVShowsBaseDir, fileInfo)
 	case model.MediaTypeMovies:
-		return computeMovieDestination(a.config.MoviesBaseDir, fileInfo)
+		return computeMovieDestination(cfg.MoviesBaseDir, fileInfo)
 	case model.MediaTypeEbooks:
-		return a.config.EbooksBaseDir, nil
+		return cfg.EbooksBaseDir, nil
 	default:
 		return "", nil
 	}
@@ -383,9 +390,12 @@ func (a *App) writeAuditFile(auditLog Audit) error {
 		return nil
 	}
 
-	auditFileName := fmt.Sprintf("audit_%s.json", time.Now().Format(config.AuditLogFormat))
-	auditFile := path.Join(a.config.AuditDir, auditFileName)
-	return auditLog.WriteToFile(auditFile)
+	auditFile, err := auditLog.Write(a.config.AuditDir)
+	if err != nil {
+		return err
+	}
+	log.Info().Str("audit-file", auditFile).Msg("Wrote audit log")
+	return nil
 }
 
 func (a *App) planFilteredRemoval(plannedChanges *model.PlannedChanges, file string) {

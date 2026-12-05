@@ -134,3 +134,29 @@ func copyAndRemove(src, dst string) (err error) {
 
 	return nil
 }
+
+// Relocate moves src to the file path dst. Unlike moveFile it never overwrites an existing file and dst is always
+// treated as a file path. Missing parent directories are created.
+// Returns the parent directory of dst if it had to be created, otherwise an empty string.
+func Relocate(src, dst string) (string, error) {
+	if _, err := os.Lstat(dst); err == nil {
+		return "", fmt.Errorf("destination %s already exists", dst)
+	} else if !os.IsNotExist(err) {
+		return "", fmt.Errorf("failed to stat destination: %w", err)
+	}
+
+	var createdDir string
+	parentDir := filepath.Dir(dst)
+	if _, err := os.Stat(parentDir); os.IsNotExist(err) {
+		createdDir = parentDir
+	}
+	//nolint:gosec // G301: library dirs must stay readable by media servers (Plex/Jellyfin)
+	if err := os.MkdirAll(parentDir, 0o755); err != nil {
+		return "", fmt.Errorf("failed to create parent directory: %w", err)
+	}
+
+	if err := renameFile(src, dst); err != nil {
+		return createdDir, fmt.Errorf("failed to move file: %w", err)
+	}
+	return createdDir, nil
+}

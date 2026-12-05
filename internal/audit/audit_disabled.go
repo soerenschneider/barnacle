@@ -18,8 +18,8 @@ func (a *DisabledAudit) IsAuditIdentical(_ string) bool {
 	return true
 }
 
-func (a *DisabledAudit) WriteToFile(_ string) error {
-	return nil
+func (a *DisabledAudit) Write(_ string) (string, error) {
+	return "", nil
 }
 
 func (a *DisabledAudit) AddError(_ error) {

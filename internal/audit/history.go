@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -42,8 +43,9 @@ func (e Entry) When() time.Time {
 	return time.Time{}
 }
 
-// LoadHistory reads all audit files within dir and returns them sorted newest first. Files that can not be parsed
-// are returned with Err set rather than aborting.
+// LoadHistory reads all audit files within dir and returns them sorted newest first: by sequence number if both
+// audits have one, by time otherwise, as older audits and those that can not be read have none. Files that can not
+// be parsed are returned with Err set rather than aborting.
 func LoadHistory(dir string) ([]Entry, error) {
 	files, err := os.ReadDir(dir)
 	if err != nil {
@@ -67,6 +69,9 @@ func LoadHistory(dir string) ([]Entry, error) {
 	}
 
 	slices.SortStableFunc(entries, func(a, b Entry) int {
+		if a.Audit.Seq > 0 && b.Audit.Seq > 0 {
+			return cmp.Compare(b.Audit.Seq, a.Audit.Seq)
+		}
 		return b.When().Compare(a.When())
 	})
 

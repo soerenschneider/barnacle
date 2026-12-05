@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/oapi-codegen/oapi-codegen/HEAD/configuration-schema.json
+package: apiserver
+output: api.gen.go
+generate:
+  std-http-server: true
+  strict-server: true
+# the models are shared with the client in pkg/api
+additional-imports:
+  - package: github.com/soerenschneider/barnacle/pkg/api
+    alias: .

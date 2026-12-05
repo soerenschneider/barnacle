@@ -1,0 +1,703 @@
+openapi: 3.0.3
+info:
+  title: barnacle
+  description: |
+    The JSON API of `barnacle serve`. It has no authentication of its own; put it behind a reverse proxy that
+    authenticates users before exposing it beyond localhost.
+
+    When the server runs with a base path, e.g. `/barnacle`, all paths are relative to it. This document is served at
+    `api/openapi.yaml` below the base path, and the server URL is relative to it, so it resolves correctly either way.
+
+    The server code is generated from this document with oapi-codegen, see `generate.go`.
+  version: 1.0.0
+servers:
+  - url: ..
+    description: The barnacle server this document was retrieved from.
+tags:
+  - name: audit
+    description: The audit files barnacle writes for every run and correction.
+  - name: corrections
+    description: Correcting files barnacle sorted wrongly, like the web UI does.
+  - name: operations
+    description: Endpoints for monitoring.
+paths:
+  /api/v1/audits:
+    get:
+      operationId: listAudits
+      summary: List what barnacle did
+      description: |
+        Returns the audits barnacle recorded, one per run or correction, newest first: which files were moved,
+        trashed and deleted, which folders were created and which errors occurred. Without parameters, the 100 most
+        recent audits are returned.
+
+        `year` and `month` filter by the time of the audit in the server's time zone. Audit files that can not be
+        read or parsed are listed with an `error` and without operations.
+
+        `since` returns the audits written after the one with the given `seq`, e.g. for a replica that syncs the
+        library whenever barnacle changed something: it stores the highest `seq` it synced and polls with
+        `since=<seq>&limit=1`. If `total` is not 0, it syncs and stores the `seq` of the first item, which is the
+        highest one. Audits without `seq`, written by older versions or unreadable, never match `since`; a replica
+        without a stored `seq` syncs once and stores the `seq` of the newest audit.
+      tags: [audit]
+      parameters:
+        - name: year
+          in: query
+          description: Only return audits of this year.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1970
+            maximum: 9999
+          example: 2026
+        - name: month
+          in: query
+          description: Only return audits of this month, 1 for January. Requires `year`.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 12
+          example: 11
+        - name: since
+          in: query
+          description: Only return audits whose `seq` is greater than this.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+          example: 41
+        - $ref: "#/components/parameters/Query"
+        - name: limit
+          in: query
+          description: Maximum number of audits to return.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 1000
+            default: 100
+        - name: offset
+          in: query
+          description: Number of audits to skip, for paging through older ones.
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: The matching audits, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditList"
+              example:
+                items:
+                  - id: 20261128_201500
+                    seq: 42
+                    timestamp: "2026-11-28T20:15:00+01:00"
+                    version: v1.2.0
+                    directories_created: [/media/shows/Severance (2022)/S02]
+                    files_moved:
+                      - from: /media/loot/Severance.S02E05.1080p.WEB/Severance.S02E05.1080p.WEB.mkv
+                        to: /media/shows/Severance (2022)/S02/Severance.S02E05.mkv
+                    files_trashed: []
+                    files_deleted: [/media/loot/Severance.S02E05.1080p.WEB/sample.mkv]
+                    errors: []
+                total: 1
+                limit: 100
+                offset: 0
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/audits/{auditId}:
+    parameters:
+      - $ref: "#/components/parameters/AuditId"
+    get:
+      operationId: getAudit
+      summary: Get an audit
+      tags: [audit]
+      responses:
+        "200":
+          description: The audit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Audit"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/audits/{auditId}/operations:
+    parameters:
+      - $ref: "#/components/parameters/AuditId"
+    get:
+      operationId: listOperations
+      summary: List the operations of an audit
+      description: |
+        Returns every operation the audit recorded, with where moved files are now and which corrections they offer.
+        Only the audit that put a file at its current place offers corrections; older audits of the same file are
+        history.
+      tags: [corrections]
+      parameters:
+        - $ref: "#/components/parameters/Query"
+      responses:
+        "200":
+          description: The operations, in the order the audit recorded them.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/audits/{auditId}/operations/{kind}/{index}:
+    parameters:
+      - $ref: "#/components/parameters/AuditId"
+      - $ref: "#/components/parameters/Kind"
+      - $ref: "#/components/parameters/Index"
+    get:
+      operationId: getOperation
+      summary: Get an operation
+      tags: [corrections]
+      responses:
+        "200":
+          description: The operation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Operation"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/audits/{auditId}/operations/{kind}/{index}/reclassification:
+    parameters:
+      - $ref: "#/components/parameters/AuditId"
+      - $ref: "#/components/parameters/Kind"
+      - $ref: "#/components/parameters/Index"
+    get:
+      operationId: suggestReclassification
+      summary: Suggest a reclassification
+      description: |
+        Returns what barnacle can tell about the file from its name, as a starting point for `reclassify`, e.g. to
+        prefill a form.
+      tags: [corrections]
+      responses:
+        "200":
+          description: The suggested reclassification.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReclassificationSuggestion"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/audits/{auditId}/operations/{kind}/{index}/reclassification/preview:
+    parameters:
+      - $ref: "#/components/parameters/AuditId"
+      - $ref: "#/components/parameters/Kind"
+      - $ref: "#/components/parameters/Index"
+    post:
+      operationId: previewReclassification
+      summary: Preview a reclassification
+      description: Returns where `reclassify` would move the file and the files that belong to it, without moving them.
+      tags: [corrections]
+      requestBody:
+        $ref: "#/components/requestBodies/Reclassification"
+      responses:
+        "200":
+          description: The moves a reclassification would make.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReclassificationPlan"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/InvalidCorrection"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/audits/{auditId}/operations/{kind}/{index}/reclassify:
+    parameters:
+      - $ref: "#/components/parameters/AuditId"
+      - $ref: "#/components/parameters/Kind"
+      - $ref: "#/components/parameters/Index"
+    post:
+      operationId: reclassify
+      summary: Reclassify a file
+      description: |
+        Moves a file that barnacle sorted wrongly, e.g. a show sorted as a movie, to where the naming rules of a run
+        put it for the given media. Files that belong to it, such as subtitles, are moved and renamed along. Existing
+        files are never overwritten. The moves are recorded in a new audit.
+      tags: [corrections]
+      requestBody:
+        $ref: "#/components/requestBodies/Reclassification"
+      responses:
+        "200":
+          description: The file was moved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CorrectionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/InvalidCorrection"
+        "500":
+          $ref: "#/components/responses/CorrectionFailed"
+  /api/v1/audits/{auditId}/operations/{kind}/{index}/restore:
+    parameters:
+      - $ref: "#/components/parameters/AuditId"
+      - $ref: "#/components/parameters/Kind"
+      - $ref: "#/components/parameters/Index"
+    post:
+      operationId: restore
+      summary: Return a file to the loot dir
+      description: |
+        Moves a moved or trashed file, and the files that belong to it, back to where they were in the loot dir, so
+        the next run sorts them again. The moves are recorded in a new audit.
+      tags: [corrections]
+      responses:
+        "200":
+          description: The file was moved back.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CorrectionResult"
+        "403":
+          $ref: "#/components/responses/ReadOnly"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/CorrectionFailed"
+  /api/v1/library:
+    get:
+      operationId: getLibrary
+      summary: List the library
+      description: Returns the movies and shows in the library, e.g. to suggest titles for a reclassification.
+      tags: [corrections]
+      responses:
+        "200":
+          description: The titles in the library, sorted by name. Empty for libraries that are not configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Library"
+  /api/v1/stats:
+    get:
+      operationId: getStats
+      summary: Get totals
+      description: Returns the number of audits and of the operations they recorded, across all audits.
+      tags: [audit]
+      responses:
+        "200":
+          description: The totals.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Stats"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/openapi.yaml:
+    get:
+      operationId: getOpenAPI
+      summary: Get this document
+      tags: [operations]
+      responses:
+        "200":
+          description: The OpenAPI document of this API.
+          content:
+            application/yaml:
+              schema:
+                type: string
+  /healthz:
+    get:
+      operationId: getHealth
+      summary: Check health
+      description: Reports whether the server can read the audit dir, e.g. for container health checks.
+      tags: [operations]
+      responses:
+        "200":
+          description: The server is healthy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+              example: { status: ok, version: v1.2.0, read_only: false }
+        "503":
+          description: The audit dir can not be read.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+              example: { status: unavailable, version: v1.2.0, read_only: false, error: can not read audit dir }
+components:
+  parameters:
+    AuditId:
+      name: auditId
+      in: path
+      required: true
+      description: The `id` of an audit.
+      schema:
+        type: string
+        pattern: "^[0-9]{8}_[0-9]{6}$"
+      example: 20261128_201500
+    Kind:
+      name: kind
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/OperationKind"
+    Index:
+      name: index
+      in: path
+      required: true
+      description: Position of the operation among the operations of its kind within the audit, starting at 0.
+      schema:
+        type: integer
+        format: int32
+        minimum: 0
+    Query:
+      name: q
+      in: query
+      description: Only return audits or operations whose paths or error messages contain this text, ignoring case.
+      schema:
+        type: string
+        maxLength: 200
+  requestBodies:
+    Reclassification:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Reclassification"
+          example: { type: show, title: Severance, year: 2022, season: 2, filename: Severance.S02E05.mkv }
+  schemas:
+    AuditList:
+      type: object
+      additionalProperties: false
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Audit"
+        total:
+          type: integer
+          description: Number of audits matching the filters, regardless of paging.
+        limit:
+          type: integer
+        offset:
+          type: integer
+    Audit:
+      type: object
+      additionalProperties: false
+      required: [id, directories_created, files_moved, files_trashed, files_deleted, errors]
+      properties:
+        id:
+          type: string
+          pattern: "^[0-9]{8}_[0-9]{6}$"
+          description: Identifier of the run, the local time encoded in the name of its audit file.
+        seq:
+          type: integer
+          format: int64
+          minimum: 1
+          description: |
+            Numbers the audits in the order they were written, starting at 1, unlike `id` and `timestamp`
+            unaffected by clock changes. Missing for audits written by older versions of barnacle and for audits that
+            can not be read.
+        timestamp:
+          type: string
+          format: date-time
+          description: When the run happened. Missing if neither the audit nor its file name contain a valid time.
+        version:
+          type: string
+          description: Version of barnacle that recorded the audit.
+        directories_created:
+          type: array
+          items:
+            type: string
+        files_moved:
+          type: array
+          items:
+            $ref: "#/components/schemas/FileMove"
+        files_trashed:
+          type: array
+          description: Files moved to the trash dir.
+          items:
+            $ref: "#/components/schemas/FileMove"
+        files_deleted:
+          type: array
+          items:
+            type: string
+        errors:
+          type: array
+          description: Errors that occurred during the run.
+          items:
+            type: string
+        error:
+          type: string
+          description: Why the audit file could not be read or parsed. All operations are empty then.
+    FileMove:
+      type: object
+      additionalProperties: false
+      required: [from, to]
+      properties:
+        from:
+          type: string
+        to:
+          type: string
+    OperationKind:
+      type: string
+      enum: [moved, trashed, deleted, directory_created, error]
+    OperationStatus:
+      type: string
+      description: |
+        Where the file of a move is now: still where the operation put it, moved elsewhere since (see
+        `current_path`), or gone.
+      enum: [present, relocated, missing]
+    CorrectionAction:
+      type: string
+      enum: [reclassify, restore]
+    Operation:
+      type: object
+      additionalProperties: false
+      required: [audit_id, kind, index, actions]
+      properties:
+        audit_id:
+          type: string
+        kind:
+          $ref: "#/components/schemas/OperationKind"
+        index:
+          type: integer
+        name:
+          type: string
+          description: Name of the file or directory. Missing for errors.
+        from:
+          type: string
+          description: Where the file was. Set for moved, trashed and deleted files.
+        to:
+          type: string
+          description: Where the file was moved to, or the directory that was created.
+        message:
+          type: string
+          description: The message of an error.
+        status:
+          $ref: "#/components/schemas/OperationStatus"
+        current_path:
+          type: string
+          description: Where the file is now, if it was moved elsewhere since.
+        actions:
+          type: array
+          description: The corrections the operation offers now. Always empty if the server is read-only.
+          items:
+            $ref: "#/components/schemas/CorrectionAction"
+    OperationList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Operation"
+    MediaType:
+      type: string
+      enum: [movie, show]
+    Reclassification:
+      type: object
+      additionalProperties: false
+      required: [type, title, filename]
+      properties:
+        type:
+          $ref: "#/components/schemas/MediaType"
+        title:
+          type: string
+          minLength: 1
+          description: Title of the movie or show, which becomes the name of its directory.
+        year:
+          type: integer
+          description: Year of the movie or show, if known.
+        season:
+          type: integer
+          minimum: 1
+          description: Season of an episode. Required for shows.
+        filename:
+          type: string
+          minLength: 1
+          description: New name of the file, without directory. Files that belong to it are renamed to match.
+    ReclassificationSuggestion:
+      type: object
+      additionalProperties: false
+      required: [suggestion, types]
+      properties:
+        suggestion:
+          $ref: "#/components/schemas/Reclassification"
+        types:
+          type: array
+          description: The media types a file can be reclassified as, those whose library is configured.
+          items:
+            $ref: "#/components/schemas/MediaType"
+    ReclassificationPlan:
+      type: object
+      additionalProperties: false
+      required: [moves, folder, existing_folder]
+      properties:
+        moves:
+          type: array
+          description: The moves, starting with the one of the file itself, followed by the files that belong to it.
+          items:
+            $ref: "#/components/schemas/FileMove"
+        folder:
+          type: string
+          description: The directory of the movie or show the file is moved to.
+        existing_folder:
+          type: boolean
+          description: Whether the directory already exists in the library.
+    CorrectionResult:
+      type: object
+      additionalProperties: false
+      required: [message, moves, operation, related]
+      properties:
+        message:
+          type: string
+        moves:
+          type: array
+          items:
+            $ref: "#/components/schemas/FileMove"
+        audit_id:
+          type: string
+          description: The audit that recorded the correction. Missing if audit files are disabled.
+        operation:
+          $ref: "#/components/schemas/Operation"
+        related:
+          type: array
+          description: The operations of the files that were moved along, as they are now.
+          items:
+            $ref: "#/components/schemas/Operation"
+    Library:
+      type: object
+      additionalProperties: false
+      required: [movies, shows]
+      properties:
+        movies:
+          type: array
+          items:
+            type: string
+        shows:
+          type: array
+          items:
+            type: string
+    Stats:
+      type: object
+      additionalProperties: false
+      required: [audits, moved, trashed, deleted, errors]
+      properties:
+        audits:
+          type: integer
+        moved:
+          type: integer
+        trashed:
+          type: integer
+        deleted:
+          type: integer
+        errors:
+          type: integer
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status, version, read_only]
+      properties:
+        status:
+          type: string
+          enum: [ok, unavailable]
+        version:
+          type: string
+        read_only:
+          type: boolean
+          description: Whether corrections are disabled.
+        error:
+          type: string
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: string
+  responses:
+    BadRequest:
+      description: A parameter is invalid.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example: { error: "invalid limit 0, expected a number between 1 and 1000" }
+    NotFound:
+      description: The audit or operation does not exist.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example: { error: not found }
+    ReadOnly:
+      description: The server is read-only, corrections are disabled.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example: { error: barnacle serve is running read-only }
+    Conflict:
+      description: |
+        The correction is not possible in the current state, e.g. the file was moved since, a destination already
+        exists or barnacle is running right now.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example: { error: "/media/shows/Severance (2022)/S02/Severance.S02E05.mkv already exists" }
+    InvalidCorrection:
+      description: The correction is incomplete or invalid, e.g. a show without season.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example: { error: enter a season }
+    CorrectionFailed:
+      description: Moving a file failed. Files that were moved are recorded in a new audit.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example: { error: "failed to move /media/movies/x.mkv to /media/shows/X/S01/x.mkv: permission denied" }
+    InternalError:
+      description: The audit dir can not be read.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example: { error: can not read audit dir }

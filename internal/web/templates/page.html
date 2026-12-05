@@ -1,0 +1,102 @@
+{{define "page"}}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true}]}'>
+  <title>barnacle</title>
+  <link rel="icon" href="{{prefix}}/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="{{prefix}}/static/app.css">
+  <script src="{{prefix}}/static/htmx.min.js" defer></script>
+  <script src="{{prefix}}/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="{{prefix}}/">{{template "logo"}}<span>barnacle</span></a>
+      <span class="brand-sub">audit &amp; corrections</span>
+      <span class="spacer"></span>
+      {{if .ReadOnly}}<span class="badge badge-warn" title="{{if .DryRun}}dry_run is enabled in the config{{else}}started with --read-only{{end}}">read-only</span>{{end}}
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="stats" aria-label="Totals">
+      <div class="stat"><span class="stat-value">{{.Stats.Runs}}</span><span class="stat-label">{{plural .Stats.Runs "run" "runs"}}</span></div>
+      <div class="stat stat-moved"><span class="stat-value">{{.Stats.Moved}}</span><span class="stat-label">moved</span></div>
+      <div class="stat stat-trashed"><span class="stat-value">{{.Stats.Trashed}}</span><span class="stat-label">trashed</span></div>
+      <div class="stat stat-error"><span class="stat-value">{{.Stats.Errors}}</span><span class="stat-label">{{plural .Stats.Errors "error" "errors"}}</span></div>
+    </section>
+
+    <form class="search" role="search" action="{{prefix}}/" method="get">
+      {{template "icon" "search"}}
+      <input type="search" name="q" value="{{.Query}}" placeholder="Search files, folders and errors…" aria-label="Search"
+             autocomplete="off" spellcheck="false"
+             hx-get="{{prefix}}/results" hx-trigger="input changed delay:250ms, search" hx-target="#results" hx-sync="this:replace"
+             hx-indicator=".search">
+      <kbd class="search-kbd" aria-hidden="true">/</kbd>
+      <span class="spinner" aria-hidden="true"></span>
+    </form>
+
+    <section id="results" aria-live="polite">{{template "results" .}}</section>
+  </main>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+</body>
+</html>
+{{end}}
+
+{{define "results"}}
+{{if .Error}}{{template "alert" .Error}}
+{{else if not .Runs}}
+  <div class="empty">
+    {{template "icon" "inbox"}}
+    {{if .Query}}<p>No run touched <strong>{{.Query}}</strong>.</p>
+    {{else}}<p>No audit files in <code>{{.AuditDir}}</code> yet.</p>{{end}}
+  </div>
+{{else}}
+  <div class="results-head">{{if .Query}}Runs touching <mark>{{.Query}}</mark>{{else}}Recent runs{{end}}</div>
+  <div id="runs" class="runs">{{template "run-list" .}}</div>
+{{end}}
+{{end}}
+
+{{define "run-list"}}
+{{range .Runs}}{{template "run" .}}{{end}}
+{{if .NextOffset}}<button class="btn btn-ghost more" hx-get="{{prefix}}/results?offset={{.NextOffset}}&amp;q={{.Query}}" hx-target="this" hx-swap="outerHTML">Load older runs</button>{{end}}
+{{end}}
+
+{{define "run"}}
+<details class="run{{if .Err}} run-broken{{end}}" id="run-{{.ID}}"{{if .Open}} open{{else}} hx-get="{{prefix}}/runs/{{.ID}}" hx-trigger="toggle once" hx-target="find .run-body"{{end}}>
+  <summary>
+    <span class="run-when">
+      <time datetime="{{iso .When}}">{{date .When}}</time>
+      <span class="run-clock">{{clock .When}}</span>
+    </span>
+    <span class="run-ago">{{ago .When}}</span>
+    <span class="chips">
+      {{if .Err}}<span class="chip chip-error">unreadable</span>{{end}}
+      {{if .Moved}}<span class="chip chip-moved">{{.Moved}} moved</span>{{end}}
+      {{if .Trashed}}<span class="chip chip-trashed">{{.Trashed}} trashed</span>{{end}}
+      {{if .Deleted}}<span class="chip chip-deleted">{{.Deleted}} deleted</span>{{end}}
+      {{if .Errors}}<span class="chip chip-error">{{.Errors}} {{plural .Errors "error" "errors"}}</span>{{end}}
+    </span>
+    <span class="chevron">{{template "icon" "chevron"}}</span>
+  </summary>
+  <div class="run-body">
+    {{if .Open}}{{template "ops-list" .Ops}}
+    {{else}}<div class="skeleton" aria-label="Loading"><span></span><span></span><span></span></div>{{end}}
+  </div>
+</details>
+{{end}}
+
+{{define "alert"}}<div class="alert" role="alert">{{template "icon" "error"}}<span>{{.}}</span></div>{{end}}
+
+{{define "toast"}}<div class="toast {{if .OK}}toast-ok{{else}}toast-err{{end}}" role="status">{{if .OK}}{{template "icon" "check"}}{{else}}{{template "icon" "error"}}{{end}}<span>{{.Msg}}</span></div>{{end}}
+
+{{define "action-result"}}
+{{template "op" .Op}}
+{{range .Related}}{{template "op" .}}{{end}}
+<div hx-swap-oob="beforeend:#toasts">{{template "toast" .Toast}}</div>
+{{with .Run}}<div hx-swap-oob="afterbegin:#runs">{{template "run" .}}</div>{{end}}
+{{end}}

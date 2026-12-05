@@ -70,3 +70,30 @@ func TestCopyAndRemove_KeepsSourceOnFailure(t *testing.T) {
 		t.Errorf("expected source to be kept: %v", err)
 	}
 }
+
+func TestRelocateNeverOverwrites(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src.mkv")
+	dst := filepath.Join(dir, "a", "b", "dst.mkv")
+	if err := os.WriteFile(src, []byte("new"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	created, err := Relocate(src, dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created != filepath.Dir(dst) {
+		t.Errorf("expected created dir %s, got %q", filepath.Dir(dst), created)
+	}
+
+	if err = os.WriteFile(src, []byte("other"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = Relocate(src, dst); err == nil {
+		t.Fatal("expected an error when the destination exists")
+	}
+	if data, _ := os.ReadFile(dst); string(data) != "new" { //nolint:gosec // test file
+		t.Errorf("destination was overwritten: %q", data)
+	}
+}
