@@ -63,7 +63,7 @@ so run `make generate` after changing it.
 
 | Endpoint | What it does |
 |---|---|
-| `GET /api/v1/audits` | What barnacle did, newest first; filter with `year`, `month` and `q`, page with `limit`/`offset` |
+| `GET /api/v1/audits` | What barnacle did, newest first; filter with `since`, `year`, `month` and `q`, page with `limit`/`offset` |
 | `GET /api/v1/audits/{id}` | A single audit |
 | `GET /api/v1/audits/{id}/operations` | Its operations: where files are now and which corrections they offer |
 | `GET …/operations/{kind}/{index}/reclassification` | A suggestion to prefill a reclassification, from the file name |
@@ -86,6 +86,24 @@ curl 'http://127.0.0.1:8080/api/v1/audits?year=2026&month=11'
 curl -X POST -H 'Content-Type: application/json' \
   -d '{"type":"show","title":"Severance","season":2,"filename":"Severance.S02E05.mkv"}' \
   'http://127.0.0.1:8080/api/v1/audits/20261128_201500/operations/moved/0/reclassify'
+```
+
+Every audit gets a sequence number `seq`, which, unlike its id and timestamp, is not affected by clock changes. A
+replica can use it to sync the library only when barnacle changed something:
+
+```sh
+api=http://127.0.0.1:8080/api/v1/audits
+state=/var/lib/replica/barnacle-seq
+if [ -f "$state" ]; then
+  # the newest audit written since the last sync, if any
+  seq=$(curl -fsS "$api?since=$(cat "$state")&limit=1" | jq -r '.items[0].seq // empty')
+else
+  # first sync; audits of older versions have no seq
+  seq=$(curl -fsS "$api?limit=1" | jq -r '.items[0].seq // 0')
+fi
+if [ -n "$seq" ]; then
+  rsync -a --delete media:/media/ /media/ && echo "$seq" > "$state"
+fi
 ```
 
 A Go client and the models it shares with the server are generated from the same spec in [pkg/api](pkg/api):

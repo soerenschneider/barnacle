@@ -29,7 +29,7 @@ type Audit interface {
 	AddFilesTrashed(move audit.FileMove)
 	AddError(err error)
 	IsEmpty() bool
-	WriteToFile(fileName string) error
+	Write(dir string) (string, error)
 	IsAuditIdentical(lastAuditFile string) bool
 }
 
@@ -390,9 +390,12 @@ func (a *App) writeAuditFile(auditLog Audit) error {
 		return nil
 	}
 
-	auditFileName := fmt.Sprintf("audit_%s.json", time.Now().Format(config.AuditLogFormat))
-	auditFile := path.Join(a.config.AuditDir, auditFileName)
-	return auditLog.WriteToFile(auditFile)
+	auditFile, err := auditLog.Write(a.config.AuditDir)
+	if err != nil {
+		return err
+	}
+	log.Info().Str("audit-file", auditFile).Msg("Wrote audit log")
+	return nil
 }
 
 func (a *App) planFilteredRemoval(plannedChanges *model.PlannedChanges, file string) {

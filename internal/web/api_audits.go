@@ -34,39 +34,15 @@ var apiKinds = map[string]api.OperationKind{
 	kindError:   api.OperationKindError,
 }
 
-// ListAudits returns what barnacle did, newest first, optionally filtered by year, month and text.
+// ListAudits returns what barnacle did, newest first, optionally filtered by sequence number, year, month and text.
 func (a apiServer) ListAudits(
 	_ context.Context, req apiserver.ListAuditsRequestObject,
 ) (apiserver.ListAuditsResponseObject, error) {
-	p := req.Params
-	badRequest := func(err error) apiserver.ListAudits400JSONResponse {
+	f, err := parseAuditFilter(req.Params)
+	if err != nil {
 		return apiserver.ListAudits400JSONResponse{BadRequestJSONResponse: apiserver.BadRequestJSONResponse{
 			Error: err.Error(),
-		}}
-	}
-	// the generated code only checks the types of parameters, not their bounds
-	year, err := paramInRange("year", p.Year, 0, minAPIYear, maxAPIYear)
-	if err != nil {
-		return badRequest(err), nil
-	}
-	month, err := paramInRange("month", p.Month, 0, 1, monthsPerYear)
-	if err != nil {
-		return badRequest(err), nil
-	}
-	if month != 0 && year == 0 {
-		return badRequest(errors.New("month requires year")), nil
-	}
-	limit, err := paramInRange("limit", p.Limit, defaultAPILimit, 1, maxAPILimit)
-	if err != nil {
-		return badRequest(err), nil
-	}
-	offset, err := paramInRange("offset", p.Offset, 0, 0, math.MaxInt32)
-	if err != nil {
-		return badRequest(err), nil
-	}
-	q, err := queryParam(p.Q)
-	if err != nil {
-		return badRequest(err), nil
+		}}, nil
 	}
 
 	h, err := a.s.history()
@@ -76,18 +52,66 @@ func (a apiServer) ListAudits(
 		}, nil
 	}
 
-	list := api.AuditList{Items: []api.Audit{}, Limit: limit, Offset: offset}
+	list := api.AuditList{Items: []api.Audit{}, Limit: f.limit, Offset: f.offset}
 	for i := range h.runs {
 		r := &h.runs[i]
-		if !inPeriod(r.When, year, month) || q != "" && !anyMatch(ops(r), q) {
+		if !f.matches(r) {
 			continue
 		}
-		if list.Total >= offset && len(list.Items) < limit {
+		if list.Total >= f.offset && len(list.Items) < f.limit {
 			list.Items = append(list.Items, toAudit(r))
 		}
 		list.Total++
 	}
 	return apiserver.ListAudits200JSONResponse(list), nil
+}
+
+// auditFilter are the validated parameters of ListAudits.
+type auditFilter struct {
+	// since is negative if not given.
+	since         int64
+	year, month   int
+	q             string
+	limit, offset int
+}
+
+func parseAuditFilter(p api.ListAuditsParams) (auditFilter, error) {
+	f := auditFilter{since: -1}
+	var err error
+	// the generated code only checks the types of parameters, not their bounds
+	if f.year, err = paramInRange("year", p.Year, 0, minAPIYear, maxAPIYear); err != nil {
+		return f, err
+	}
+	if f.month, err = paramInRange("month", p.Month, 0, 1, monthsPerYear); err != nil {
+		return f, err
+	}
+	if f.month != 0 && f.year == 0 {
+		return f, errors.New("month requires year")
+	}
+	if f.limit, err = paramInRange("limit", p.Limit, defaultAPILimit, 1, maxAPILimit); err != nil {
+		return f, err
+	}
+	if f.offset, err = paramInRange("offset", p.Offset, 0, 0, math.MaxInt32); err != nil {
+		return f, err
+	}
+	if f.q, err = queryParam(p.Q); err != nil {
+		return f, err
+	}
+	if p.Since != nil {
+		if *p.Since < 0 {
+			return f, fmt.Errorf("invalid since %d, expected a number of at least 0", *p.Since)
+		}
+		f.since = *p.Since
+	}
+	return f, nil
+}
+
+// matches returns true if the run passes the filter, regardless of paging. Runs without seq never match since.
+func (f auditFilter) matches(r *run) bool {
+	if f.since >= 0 && r.Audit.Seq <= f.since {
+		return false
+	}
+	return inPeriod(r.When, f.year, f.month) && (f.q == "" || anyMatch(ops(r), f.q))
 }
 
 // GetAudit returns a single audit.
@@ -252,6 +276,9 @@ func toAudit(r *run) api.Audit {
 	}
 	if a.Version != "" {
 		ret.Version = &a.Version
+	}
+	if a.Seq > 0 {
+		ret.Seq = &a.Seq
 	}
 	if r.Err != nil {
 		ret.Error = new(errorWithoutPath(r.Err))

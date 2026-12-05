@@ -124,7 +124,7 @@ func TestListAudits(t *testing.T) {
 
 	// out of bounds, inconsistent, and values the generated binding rejects
 	for _, q := range []string{
-		"limit=0", "limit=1001", "offset=-1", "year=1969", "month=13", "month=0&year=2026", "month=11",
+		"since=-1", "since=x", "limit=0", "limit=1001", "offset=-1", "year=1969", "month=13", "month=0&year=2026", "month=11",
 		"limit=x", "year=twenty", "offset=99999999999",
 	} {
 		rec = do(t, h, http.MethodGet, "/api/v1/audits?"+q, nil)
@@ -167,5 +167,53 @@ func TestOpenAPISpecIsServed(t *testing.T) {
 	// relative to /barnacle/api/openapi.yaml, so it resolves to the base path
 	if len(s.Servers) != 1 || s.Servers[0].URL != ".." {
 		t.Errorf("unexpected servers: %+v", s.Servers)
+	}
+}
+
+func TestListAuditsSince(t *testing.T) {
+	l := newTestLibrary(t)
+	h := newTestServer(t, l.cfg, Options{})
+
+	// the fixture of the test library was written by an older version, without seq
+	ids := map[int64]string{}
+	for i := range 3 {
+		a := audit.NewSimpleAudit()
+		a.AddFilesMoved(audit.FileMove{From: "a", To: "b"})
+		// the clock went backwards, seq still orders the audits
+		a.Timestamp = localTime(2026, 11, 30-i, 12, 0)
+		file, err := a.Write(l.cfg.AuditDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[a.Seq] = runID(file)
+	}
+	if err := os.WriteFile(l.path("audit/audit_20261201_080000.json"), []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for since, want := range map[string][]string{
+		"0": {ids[3], ids[2], ids[1]},
+		"1": {ids[3], ids[2]},
+		"3": {},
+		"9": {},
+	} {
+		rec := do(t, h, http.MethodGet, "/api/v1/audits?since="+since, nil)
+		var got api.AuditList
+		decodeStrict(t, rec.Body.Bytes(), &got)
+		gotIDs := make([]string, 0, len(got.Items))
+		for _, a := range got.Items {
+			gotIDs = append(gotIDs, a.Id)
+		}
+		if rec.Code != http.StatusOK || !slices.Equal(gotIDs, want) || got.Total != len(want) {
+			t.Errorf("since=%s: got %d %v (total %d), want %v", since, rec.Code, gotIDs, got.Total, want)
+		}
+	}
+
+	// how a replica polls: the first item has the highest seq
+	rec := do(t, h, http.MethodGet, "/api/v1/audits?since=1&limit=1", nil)
+	var got api.AuditList
+	decodeStrict(t, rec.Body.Bytes(), &got)
+	if got.Total != 2 || len(got.Items) != 1 || got.Items[0].Seq == nil || *got.Items[0].Seq != 3 {
+		t.Errorf("got %+v", got)
 	}
 }

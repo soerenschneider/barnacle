@@ -135,6 +135,11 @@ type Audit struct {
 	// Id Identifier of the run, the local time encoded in the name of its audit file.
 	Id string `json:"id"`
 
+	// Seq Numbers the audits in the order they were written, starting at 1, unlike `id` and `timestamp`
+	// unaffected by clock changes. Missing for audits written by older versions of barnacle and for audits that
+	// can not be read.
+	Seq *int64 `json:"seq,omitempty"`
+
 	// Timestamp When the run happened. Missing if neither the audit nor its file name contain a valid time.
 	Timestamp *time.Time `json:"timestamp,omitempty"`
 
@@ -326,6 +331,9 @@ type ListAuditsParams struct {
 	// Month Only return audits of this month, 1 for January. Requires `year`.
 	Month *int32 `form:"month,omitempty" json:"month,omitempty"`
 
+	// Since Only return audits whose `seq` is greater than this.
+	Since *int64 `form:"since,omitempty" json:"since,omitempty"`
+
 	// Q Only return audits or operations whose paths or error messages contain this text, ignoring case.
 	Q *Query `form:"q,omitempty" json:"q,omitempty"`
 
@@ -430,6 +438,12 @@ type ClientInterface interface {
 	//
 	// `year` and `month` filter by the time of the audit in the server's time zone. Audit files that can not be
 	// read or parsed are listed with an `error` and without operations.
+	//
+	// `since` returns the audits written after the one with the given `seq`, e.g. for a replica that syncs the
+	// library whenever barnacle changed something: it stores the highest `seq` it synced and polls with
+	// `since=<seq>&limit=1`. If `total` is not 0, it syncs and stores the `seq` of the first item, which is the
+	// highest one. Audits without `seq`, written by older versions or unreadable, never match `since`; a replica
+	// without a stored `seq` syncs once and stores the `seq` of the newest audit.
 	//
 	// Corresponds with GET /api/v1/audits (the `ListAudits` operationId).
 	ListAudits(ctx context.Context, params *ListAuditsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -539,6 +553,12 @@ type ClientInterface interface {
 //
 // `year` and `month` filter by the time of the audit in the server's time zone. Audit files that can not be
 // read or parsed are listed with an `error` and without operations.
+//
+// `since` returns the audits written after the one with the given `seq`, e.g. for a replica that syncs the
+// library whenever barnacle changed something: it stores the highest `seq` it synced and polls with
+// `since=<seq>&limit=1`. If `total` is not 0, it syncs and stores the `seq` of the first item, which is the
+// highest one. Audits without `seq`, written by older versions or unreadable, never match `since`; a replica
+// without a stored `seq` syncs once and stores the `seq` of the newest audit.
 //
 // Corresponds with GET /api/v1/audits (the `ListAudits` operationId).
 func (c *Client) ListAudits(ctx context.Context, params *ListAuditsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -812,6 +832,18 @@ func NewListAuditsRequest(server string, params *ListAuditsParams) (*http.Reques
 		if params.Month != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "month", *params.Month, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Since != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "since", *params.Since, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -1365,6 +1397,12 @@ type ClientWithResponsesInterface interface {
 	//
 	// `year` and `month` filter by the time of the audit in the server's time zone. Audit files that can not be
 	// read or parsed are listed with an `error` and without operations.
+	//
+	// `since` returns the audits written after the one with the given `seq`, e.g. for a replica that syncs the
+	// library whenever barnacle changed something: it stores the highest `seq` it synced and polls with
+	// `since=<seq>&limit=1`. If `total` is not 0, it syncs and stores the `seq` of the first item, which is the
+	// highest one. Audits without `seq`, written by older versions or unreadable, never match `since`; a replica
+	// without a stored `seq` syncs once and stores the `seq` of the newest audit.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -2160,6 +2198,12 @@ func (r GetHealthResponse) ContentType() string {
 //
 // `year` and `month` filter by the time of the audit in the server's time zone. Audit files that can not be
 // read or parsed are listed with an `error` and without operations.
+//
+// `since` returns the audits written after the one with the given `seq`, e.g. for a replica that syncs the
+// library whenever barnacle changed something: it stores the highest `seq` it synced and polls with
+// `since=<seq>&limit=1`. If `total` is not 0, it syncs and stores the `seq` of the first item, which is the
+// highest one. Audits without `seq`, written by older versions or unreadable, never match `since`; a replica
+// without a stored `seq` syncs once and stores the `seq` of the newest audit.
 //
 // Returns a wrapper object for the known response body format(s).
 //

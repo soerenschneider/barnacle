@@ -1,6 +1,11 @@
 package audit
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -228,5 +233,45 @@ func TestSimpleAudit_EqualIgnoringTimestamp(t *testing.T) {
 				t.Errorf("EqualIgnoringTimestamp() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestSimpleAudit_Write(t *testing.T) {
+	dir := t.TempDir()
+	// unreadable audits are skipped when numbering
+	if err := os.WriteFile(filepath.Join(dir, "audit_20260101_000000.json"), []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	when := time.Date(2026, 11, 28, 20, 15, 0, 0, time.Local) //nolint:gosmopolitan // file names use local time
+	files := make([]string, 0, 3)
+	for i := range 3 {
+		a := NewSimpleAudit()
+		a.Timestamp = when
+		a.AddFilesMoved(FileMove{From: "a", To: strconv.Itoa(i)})
+		file, err := a.Write(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a.Seq != int64(i+1) {
+			t.Errorf("audit %d: got seq %d", i, a.Seq)
+		}
+		files = append(files, filepath.Base(file))
+	}
+
+	// written in the same second, the later audits must not overwrite the first one
+	want := []string{"audit_20261128_201500.json", "audit_20261128_201501.json", "audit_20261128_201502.json"}
+	if !slices.Equal(files, want) {
+		t.Fatalf("got %v, want %v", files, want)
+	}
+	for i, f := range files {
+		data, err := os.ReadFile(filepath.Join(dir, f)) //nolint:gosec // test file
+		if err != nil {
+			t.Fatal(err)
+		}
+		var a SimpleAudit
+		if err = json.Unmarshal(data, &a); err != nil || a.Seq != int64(i+1) || a.FilesMoved[0].To != strconv.Itoa(i) {
+			t.Errorf("%s: unexpected content %s", f, data)
+		}
 	}
 }

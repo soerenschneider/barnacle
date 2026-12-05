@@ -32,6 +32,12 @@ paths:
 
         `year` and `month` filter by the time of the audit in the server's time zone. Audit files that can not be
         read or parsed are listed with an `error` and without operations.
+
+        `since` returns the audits written after the one with the given `seq`, e.g. for a replica that syncs the
+        library whenever barnacle changed something: it stores the highest `seq` it synced and polls with
+        `since=<seq>&limit=1`. If `total` is not 0, it syncs and stores the `seq` of the first item, which is the
+        highest one. Audits without `seq`, written by older versions or unreadable, never match `since`; a replica
+        without a stored `seq` syncs once and stores the `seq` of the newest audit.
       tags: [audit]
       parameters:
         - name: year
@@ -52,6 +58,14 @@ paths:
             minimum: 1
             maximum: 12
           example: 11
+        - name: since
+          in: query
+          description: Only return audits whose `seq` is greater than this.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+          example: 41
         - $ref: "#/components/parameters/Query"
         - name: limit
           in: query
@@ -80,6 +94,7 @@ paths:
               example:
                 items:
                   - id: 20261128_201500
+                    seq: 42
                     timestamp: "2026-11-28T20:15:00+01:00"
                     version: v1.2.0
                     directories_created: [/media/shows/Severance (2022)/S02]
@@ -407,6 +422,14 @@ components:
           type: string
           pattern: "^[0-9]{8}_[0-9]{6}$"
           description: Identifier of the run, the local time encoded in the name of its audit file.
+        seq:
+          type: integer
+          format: int64
+          minimum: 1
+          description: |
+            Numbers the audits in the order they were written, starting at 1, unlike `id` and `timestamp`
+            unaffected by clock changes. Missing for audits written by older versions of barnacle and for audits that
+            can not be read.
         timestamp:
           type: string
           format: date-time

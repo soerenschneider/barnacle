@@ -349,7 +349,8 @@ func TestAuditFileNamesDoNotCollide(t *testing.T) {
 
 	var parsed audit.SimpleAudit
 	data, _ := os.ReadFile(second) //nolint:gosec // test file
-	if err = json.Unmarshal(data, &parsed); err != nil || len(parsed.FilesMoved) != 1 {
+	// the fixture of the test library has no seq, so the corrections are the first ones to get one
+	if err = json.Unmarshal(data, &parsed); err != nil || len(parsed.FilesMoved) != 1 || parsed.Seq != 2 {
 		t.Errorf("unexpected audit file content: %s", data)
 	}
 }

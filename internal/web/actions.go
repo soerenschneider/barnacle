@@ -7,14 +7,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/rs/zerolog/log"
 	"go.uber.org/multierr"
 
 	"github.com/soerenschneider/barnacle/internal"
 	"github.com/soerenschneider/barnacle/internal/audit"
-	"github.com/soerenschneider/barnacle/internal/config"
 	"github.com/soerenschneider/barnacle/internal/lock"
 	"github.com/soerenschneider/barnacle/internal/model"
 )
@@ -37,9 +35,6 @@ type conflictError struct{ msg string }
 func (e *conflictError) Error() string { return e.msg }
 
 func conflict(format string, a ...any) error { return &conflictError{msg: fmt.Sprintf(format, a...)} }
-
-// maxAuditFileAttempts limits the search for an unused audit file name, as names only have a resolution of seconds.
-const maxAuditFileAttempts = 60
 
 // fixPlan describes the moves that correct a file, including files that belong to it such as subtitles.
 type fixPlan struct {
@@ -249,16 +244,7 @@ func (s *Server) writeAudit(a *audit.SimpleAudit) (string, error) {
 	if !s.cfg.AuditFileEnabled || (a.IsEmpty() && len(a.Errors) == 0) {
 		return "", nil
 	}
-
-	t := a.Timestamp
-	for range maxAuditFileAttempts {
-		file := filepath.Join(s.cfg.AuditDir, fmt.Sprintf("audit_%s.json", t.Format(config.AuditLogFormat)))
-		if !exists(file) {
-			return file, a.WriteToFile(file)
-		}
-		t = t.Add(time.Second)
-	}
-	return "", errors.New("could not find an unused audit file name")
+	return a.Write(s.cfg.AuditDir)
 }
 
 // removeEmptyParents removes the directories that became empty by moving file away, e.g. a wrongly created movie

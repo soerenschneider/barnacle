@@ -4,7 +4,9 @@ package audit
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,6 +16,9 @@ import (
 
 // SimpleAudit tracks only the essential file operations.
 type SimpleAudit struct {
+	// Seq numbers the audits of an audit dir in the order they were written, starting at 1. It is assigned by Write
+	// and missing in audits written by older versions.
+	Seq                int64      `json:"seq,omitempty"`
 	Version            string     `json:"version"`
 	Timestamp          time.Time  `json:"timestamp"`
 	DirectoriesCreated []string   `json:"directories_created"`
@@ -51,6 +56,75 @@ func (a *SimpleAudit) WriteToFile(f string) error {
 	}
 
 	return os.WriteFile(f, data, 0o644) //nolint:gosec // G306: audit files are read by operators and other processes
+}
+
+// maxFileAttempts limits the search for an unused audit file name, as names only have a resolution of seconds.
+const maxFileAttempts = 60
+
+// Write records the audit in a new file within dir and returns its path. It assigns the next sequence number and
+// never overwrites an existing audit: if the name for the audit's timestamp is taken, e.g. by a correction made in
+// the same second, the timestamp of the name is advanced by a second. Callers must hold the lock that serializes
+// runs and corrections, otherwise two audits may get the same sequence number.
+func (a *SimpleAudit) Write(dir string) (string, error) {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return "", err
+	}
+	seq, err := NextSeq(dir)
+	if err != nil {
+		return "", err
+	}
+	a.Seq = seq
+
+	data, err := json.MarshalIndent(a, "", "  ")
+	if err != nil {
+		return "", fmt.Errorf("failed to marshal audit: %w", err)
+	}
+
+	t := a.Timestamp
+	for range maxFileAttempts {
+		file := filepath.Join(dir, "audit_"+t.Format(fileTimestampFormat)+".json")
+		err = writeNewFile(file, data)
+		if !errors.Is(err, fs.ErrExist) {
+			return file, err
+		}
+		t = t.Add(time.Second)
+	}
+	return "", errors.New("could not find an unused audit file name")
+}
+
+// writeNewFile writes data to file, failing with fs.ErrExist if it exists. A file that could not be written
+// completely is removed.
+func writeNewFile(file string, data []byte) error {
+	//nolint:gosec // G302,G304: audit files within the configured audit dir, read by operators and other processes
+	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if syncErr := f.Sync(); err == nil {
+		err = syncErr
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(file)
+	}
+	return err
+}
+
+// NextSeq returns the sequence number for the next audit within dir: one more than the highest one recorded, or 1.
+// Audit files that can not be read are skipped.
+func NextSeq(dir string) (int64, error) {
+	entries, err := LoadHistory(dir)
+	if err != nil {
+		return 0, err
+	}
+	var highest int64
+	for i := range entries {
+		highest = max(highest, entries[i].Audit.Seq)
+	}
+	return highest + 1, nil
 }
 
 func (a *SimpleAudit) IsAuditIdentical(other string) bool {
