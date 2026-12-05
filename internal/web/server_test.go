@@ -431,6 +431,7 @@ func TestAllowedHosts(t *testing.T) {
 		"media.example.com":      http.StatusOK,
 		"MEDIA.example.com:443":  http.StatusOK,
 		"localhost:8080":         http.StatusOK,
+		"":                       http.StatusOK,
 		"evil.example.com":       http.StatusForbidden,
 		"media.example.com.evil": http.StatusForbidden,
 	} {

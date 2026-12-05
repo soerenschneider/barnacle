@@ -201,14 +201,15 @@ func cacheStatic(next http.Handler) http.Handler {
 }
 
 // loopbackHostOnly rejects requests for host names other than loopback addresses and the allowed hosts, so a
-// malicious website can not use DNS rebinding to talk to a server that only listens on localhost.
+// malicious website can not use DNS rebinding to talk to a server that only listens on localhost. Requests without
+// a Host header (HTTP/1.0, e.g. HAProxy health checks) are allowed, as browsers always send one.
 func loopbackHostOnly(allowed []string, next http.Handler) http.Handler {
 	allowedNames := make([]string, 0, len(allowed))
 	for _, a := range allowed {
 		allowedNames = append(allowedNames, hostname(a))
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !IsLoopbackHost(r.Host) && !slices.Contains(allowedNames, hostname(r.Host)) {
+		if r.Host != "" && !IsLoopbackHost(r.Host) && !slices.Contains(allowedNames, hostname(r.Host)) {
 			http.Error(w, "forbidden host", http.StatusForbidden)
 			return
 		}
