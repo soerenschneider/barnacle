@@ -1,0 +1,86 @@
+# Prometheus alerting rules for barnacle.
+#
+# barnacle is a short-lived process. Its metrics are written to a file that node_exporter's textfile collector picks
+# up, so every barnacle_* series carries the labels of the node_exporter target (job, instance). All gauges describe
+# the last run and keep their value until the next run overwrites the file.
+#
+# Tune these to your setup:
+#   - 6h staleness: should be a few times your run interval (cron / systemd timer).
+#   - 90d retention: must match trash_retention_days in the barnacle config.
+groups:
+  - name: barnacle
+    rules:
+      - alert: BarnacleMetricsMissing
+        expr: |
+          max_over_time(barnacle_last_run_timestamp_seconds[7d])
+          unless on (job, instance) barnacle_last_run_timestamp_seconds
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "barnacle metrics disappeared on {{ $labels.instance }}"
+          description: >-
+            barnacle metrics were exported by {{ $labels.instance }} during the last 7 days but are gone now. Either
+            node_exporter is down, the metrics file was removed, or metrics_file was disabled or moved outside of
+            node_exporter's --collector.textfile.directory.
+
+      - alert: BarnacleTextfileScrapeError
+        expr: node_textfile_scrape_error > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "node_exporter can not read textfile metrics on {{ $labels.instance }}"
+          description: >-
+            node_exporter's textfile collector reports an error on {{ $labels.instance }}, so barnacle's metrics may
+            be stale or missing. Check the node_exporter logs for the file it failed to parse.
+
+      - alert: BarnacleRunStale
+        expr: time() - barnacle_last_run_timestamp_seconds > 6 * 3600
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "barnacle has not run on {{ $labels.instance }} for {{ $value | humanizeDuration }}"
+          description: >-
+            The last barnacle run on {{ $labels.instance }} finished {{ $value | humanizeDuration }} ago. Check the
+            cron job or systemd timer, and whether a stale lock file blocks new runs.
+
+      - alert: BarnacleRunFailed
+        expr: barnacle_last_run_success == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "barnacle run on {{ $labels.instance }} failed"
+          description: >-
+            The last barnacle run on {{ $labels.instance }} finished with
+            {{ with printf `barnacle_errors{instance="%s",job="%s"}` $labels.instance $labels.job | query }}{{ . | first | value }}{{ end }}
+            error(s). Check the latest audit in the web UI or the logs.
+
+      - alert: BarnacleRunsFailingPersistently
+        expr: |
+          max_over_time(barnacle_last_run_success[6h]) == 0
+          and on (job, instance) time() - barnacle_last_run_timestamp_seconds < 6 * 3600
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "barnacle has not succeeded on {{ $labels.instance }} for 6h"
+          description: >-
+            barnacle keeps running on {{ $labels.instance }}, but every run in the last 6h failed. Downloads in the
+            loot directory are probably not being sorted.
+
+      - alert: BarnacleTrashNotPurged
+        expr: |
+          barnacle_trash_oldest_file_timestamp_seconds > 0
+          and on (job, instance) time() - barnacle_trash_oldest_file_timestamp_seconds > (90 + 2) * 86400
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "barnacle does not purge its trash on {{ $labels.instance }}"
+          description: >-
+            The oldest file in the trash on {{ $labels.instance }} is
+            {{ with printf `time() - barnacle_trash_oldest_file_timestamp_seconds{instance="%s",job="%s"}` $labels.instance $labels.job | query }}{{ . | first | value | humanizeDuration }}{{ end }}
+            old, which exceeds the retention. Files that cannot be deleted (e.g. permissions) keep piling up.
