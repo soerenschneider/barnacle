@@ -33,8 +33,7 @@ func trashFile(file, lootDir, trashDir string, now time.Time) (string, error) {
 		return "", err
 	}
 
-	//nolint:gosec // G301: keeps the permissions of the loot dir, trashed files must stay readable to be restored
-	if err = os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+	if err = os.MkdirAll(filepath.Dir(dest), newDirMode); err != nil {
 		return "", fmt.Errorf("failed to create trash directory: %w", err)
 	}
 

@@ -11,6 +11,11 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// newDirMode is the mode library and trash dirs are created with. Like most tools, barnacle asks for everything and
+// leaves the decision to the umask (0022 gives 0755, 0002 gives 0775 for group-writable libraries) or, if the parent
+// dir has one, to its default ACL. A fixed 0755 would cap the ACL mask at r-x and lock every group out of writing.
+const newDirMode os.FileMode = 0o777
+
 // moveFile moves a file to either a directory or a specific file path
 // Returns: finalDestination, directoryCreated (path if created, empty if not), error.
 func moveFile(src, dest string) (string, string, error) {
@@ -50,8 +55,7 @@ func resolveDestination(src, dest string) (string, string, error) {
 	// Check if it looks like a directory (ends with separator or has no extension)
 	if dest[len(dest)-1] == os.PathSeparator || filepath.Ext(dest) == "" {
 		// Treat as directory - create it and append filename
-		//nolint:gosec // G301: library dirs must stay readable by media servers (Plex/Jellyfin)
-		if mkdirErr := os.MkdirAll(dest, 0o755); mkdirErr != nil {
+		if mkdirErr := os.MkdirAll(dest, newDirMode); mkdirErr != nil {
 			return "", "", fmt.Errorf("failed to create destination directory: %w", mkdirErr)
 		}
 		return filepath.Join(dest, filepath.Base(src)), dest, nil
@@ -59,8 +63,7 @@ func resolveDestination(src, dest string) (string, string, error) {
 
 	// Treat as new file path - ensure parent directory exists
 	parentDir := filepath.Dir(dest)
-	//nolint:gosec // G301: library dirs must stay readable by media servers (Plex/Jellyfin)
-	if mkdirErr := os.MkdirAll(parentDir, 0o755); mkdirErr != nil {
+	if mkdirErr := os.MkdirAll(parentDir, newDirMode); mkdirErr != nil {
 		return "", "", fmt.Errorf("failed to create parent directory: %w", mkdirErr)
 	}
 	return dest, parentDir, nil
@@ -150,8 +153,7 @@ func Relocate(src, dst string) (string, error) {
 	if _, err := os.Stat(parentDir); os.IsNotExist(err) {
 		createdDir = parentDir
 	}
-	//nolint:gosec // G301: library dirs must stay readable by media servers (Plex/Jellyfin)
-	if err := os.MkdirAll(parentDir, 0o755); err != nil {
+	if err := os.MkdirAll(parentDir, newDirMode); err != nil {
 		return "", fmt.Errorf("failed to create parent directory: %w", err)
 	}
 
