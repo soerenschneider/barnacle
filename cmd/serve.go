@@ -61,6 +61,7 @@ func Serve(cmd *cobra.Command, _ []string) error {
 		return fmt.Errorf("error loading config: %w", err)
 	}
 	zerolog.SetGlobalLevel(logLevel(c))
+	logConfig(c)
 	if err = c.Validate(); err != nil {
 		return fmt.Errorf("invalid config: %w", err)
 	}
@@ -76,6 +77,12 @@ func Serve(cmd *cobra.Command, _ []string) error {
 	}
 
 	readOnly := sc.ReadOnly || c.DryRun
+	log.Info().
+		Str("listen", sc.Listen).
+		Str("base-path", sc.BasePath).
+		Strs("allowed-hosts", sc.AllowedHosts).
+		Bool("read-only", readOnly).
+		Msg("Using serve config")
 	srv, err := web.New(c, web.Options{
 		ReadOnly:     readOnly,
 		LoopbackOnly: loopback,

@@ -51,6 +51,7 @@ func buildApp() (*internal.App, error) {
 	}
 
 	zerolog.SetGlobalLevel(logLevel(c))
+	logConfig(c)
 
 	categorizer, err := media.NewMediaCategorizer(c)
 	if err != nil {
@@ -111,6 +112,42 @@ func setupLogger() {
 			},
 		})
 	}
+}
+
+// logConfig logs the effective config at startup. Secrets are not logged, only whether they are set.
+func logConfig(c *config.Config) {
+	log.Info().
+		Str("config-file", configPath).
+		Str("version", internal.BuildVersion).
+		Str("loot-dir", c.LootDir).
+		Str("movies-dir", c.MoviesBaseDir).
+		Str("shows-dir", c.TVShowsBaseDir).
+		Str("music-dir", c.MusicBaseDir).
+		Str("ebooks-dir", c.EbooksBaseDir).
+		Str("trash-dir", c.TrashDir).
+		Int("trash-retention-days", c.TrashRetentionDays).
+		Bool("dry-run", c.DryRun).
+		Bool("debug", c.Debug).
+		Msg("Using config")
+
+	log.Info().
+		Str("audit-dir", c.AuditDir).
+		Bool("audit-file-enabled", c.AuditFileEnabled).
+		Str("lock-file", c.GetLockFile()).
+		Str("metrics-file", c.MetricsFile).
+		Str("adult-content", c.AdultContent).
+		Strs("adult-keywords", c.AdultKeywords).
+		Strs("adult-keywords-ignore", c.AdultKeywordsIgnore).
+		Bool("keep-video-screenshots", c.KeepVideoScreenshots).
+		Msg("Using processing config")
+
+	log.Info().
+		Bool("omdb-api-key-set", c.OmdbApiKey != "").
+		Bool("tvdb-api-key-set", c.TvdbApiKey != "").
+		Str("tvdb-api-token-file", c.TvdbApiTokenFile).
+		Bool("cache-results", c.CacheExternalApis).
+		Bool("preserve-api-calls", c.PreserveApiCalls).
+		Msg("Using external API config")
 }
 
 func logLevel(c *config.Config) zerolog.Level {
