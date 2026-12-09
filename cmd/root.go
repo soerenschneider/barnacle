@@ -19,7 +19,7 @@ import (
 
 const (
 	envConfigPath     = "BARNACLE_CONFIG_PATH"
-	defaultConfigPath = "/etc/barnacle.yaml"
+	defaultConfigPath = "/etc/barnacle/config.yaml"
 )
 
 var (
