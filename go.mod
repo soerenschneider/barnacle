@@ -18,7 +18,7 @@ require (
 	github.com/spf13/cobra v1.10.2
 	go.uber.org/multierr v1.11.0
 	golang.org/x/term v0.48.0
-	golang.org/x/text v0.44.0
+	golang.org/x/text v0.45.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
